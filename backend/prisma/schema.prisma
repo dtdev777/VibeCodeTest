@@ -1,0 +1,195 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  reader
+  librarian
+  admin
+}
+
+enum UserStatus {
+  pending
+  active
+  disabled
+}
+
+enum BookStatus {
+  available
+  unavailable
+}
+
+enum BorrowStatus {
+  pending
+  approved
+  rejected
+  borrowed
+  returned
+  overdue
+}
+
+enum ReturnStatus {
+  pending
+  confirmed
+  rejected
+}
+
+enum BookCondition {
+  normal
+  damaged
+  lost
+}
+
+enum FineStatus {
+  unpaid
+  pending_payment
+  paid
+  rejected
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  name      String   @db.VarChar(50)
+  phone     String?  @db.VarChar(20)
+  address   String?  @db.VarChar(255)
+  role      UserRole @default(reader)
+  status    UserStatus @default(pending)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  borrowRequests BorrowRequest[]
+  fines         Fine[]
+
+  @@map("user_profiles")
+}
+
+model Category {
+  id        String   @id @default(uuid())
+  name      String   @unique @db.VarChar(50)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  books Book[]
+
+  @@map("categories")
+}
+
+model Book {
+  id              String     @id @default(uuid())
+  title           String     @db.VarChar(100)
+  author          String     @db.VarChar(100)
+  isbn            String?    @db.VarChar(20)
+  publicationYear Int        @map("publication_year")
+  categoryId      String     @map("category_id")
+  description     String     @db.Text
+  totalCopies     Int        @default(0) @map("total_copies")
+  availableCopies Int        @default(0) @map("available_copies")
+  borrowedCopies  Int        @default(0) @map("borrowed_copies")
+  lostCopies      Int        @default(0) @map("lost_copies")
+  damagedCopies   Int        @default(0) @map("damaged_copies")
+  status          BookStatus @default(available)
+  createdAt       DateTime   @default(now()) @map("created_at")
+  updatedAt       DateTime   @default(now()) @updatedAt @map("updated_at")
+
+  category       Category        @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  borrowRequests BorrowRequest[]
+
+  @@index([categoryId])
+  @@index([title])
+  @@index([author])
+  @@index([status])
+  @@map("books")
+}
+
+model BorrowRequest {
+  id                 String        @id @default(uuid())
+  userId             String        @map("user_id")
+  bookId             String        @map("book_id")
+  borrowDurationDays Int           @map("borrow_duration_days")
+  status             BorrowStatus  @default(pending)
+  requestedAt        DateTime      @default(now()) @map("requested_at")
+  approvedAt         DateTime?     @map("approved_at")
+  rejectedAt         DateTime?     @map("rejected_at")
+  rejectionReason    String?       @db.Text @map("rejection_reason")
+  borrowedAt         DateTime?     @map("borrowed_at")
+  dueDate            DateTime?     @map("due_date")
+  returnedAt         DateTime?     @map("returned_at")
+  extended           Boolean       @default(false)
+  createdAt          DateTime      @default(now()) @map("created_at")
+  updatedAt          DateTime      @default(now()) @updatedAt @map("updated_at")
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book          Book           @relation(fields: [bookId], references: [id], onDelete: Restrict)
+  returnRequest ReturnRequest?
+  fines         Fine[]
+
+  @@index([userId])
+  @@index([bookId])
+  @@index([status])
+  @@index([dueDate])
+  @@map("borrow_requests")
+}
+
+model ReturnRequest {
+  id             String         @id @default(uuid())
+  borrowRequestId String        @unique @map("borrow_request_id")
+  status         ReturnStatus   @default(pending)
+  requestedAt    DateTime       @default(now()) @map("requested_at")
+  confirmedAt    DateTime?     @map("confirmed_at")
+  bookCondition  BookCondition? @map("book_condition")
+  notes          String?        @db.Text
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @default(now()) @updatedAt @map("updated_at")
+
+  borrowRequest BorrowRequest @relation(fields: [borrowRequestId], references: [id], onDelete: Cascade)
+  fines         Fine[]
+
+  @@map("return_requests")
+}
+
+model FineType {
+  id        String   @id @default(uuid())
+  name      String   @db.VarChar(25)
+  amount    Decimal  @db.Decimal(10, 2)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  fines Fine[]
+
+  @@map("fine_types")
+}
+
+model Fine {
+  id             String     @id @default(uuid())
+  userId         String     @map("user_id")
+  borrowRequestId String    @map("borrow_request_id")
+  returnRequestId String?   @map("return_request_id")
+  fineTypeId     String     @map("fine_type_id")
+  amount         Decimal    @db.Decimal(10, 2)
+  status         FineStatus @default(unpaid)
+  fineDate       DateTime   @default(now()) @map("fine_date")
+  paidAt         DateTime?  @map("paid_at")
+  rejectionReason String?   @db.Text @map("rejection_reason")
+  createdAt      DateTime   @default(now()) @map("created_at")
+  updatedAt      DateTime   @default(now()) @updatedAt @map("updated_at")
+
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  borrowRequest BorrowRequest @relation(fields: [borrowRequestId], references: [id], onDelete: Cascade)
+  returnRequest ReturnRequest? @relation(fields: [returnRequestId], references: [id], onDelete: SetNull)
+  fineType      FineType     @relation(fields: [fineTypeId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@index([borrowRequestId])
+  @@index([status])
+  @@map("fines")
+}

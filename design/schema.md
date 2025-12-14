@@ -25,6 +25,7 @@ erDiagram
     user_profiles {
         uuid id PK "gen_random_uuid()"
         uuid user_id FK "References auth.users.id"
+        string email UK "NOT NULL, unique, email format"
         string name "NOT NULL, max 50 chars"
         string phone "Nullable, phone format"
         string address "Nullable, max 255 chars"
@@ -130,12 +131,14 @@ Extended user profile information linked to Supabase Auth users. Stores role, st
 
 **Indexes:**
 - `user_id` (unique) - Fast lookup by auth user
+- `email` (unique) - Fast lookup by email, ensures email uniqueness
 - `role` - Filter users by role
 - `status` - Filter active/pending/disabled users
 - Composite: `(role, status)` - Common query pattern
 
 **Constraints:**
 - `user_id` must reference existing `auth.users.id`
+- `email` must be unique and valid email format
 - `name` cannot be empty, max 50 characters
 - `role` must be one of: reader, librarian, admin
 - `status` must be one of: pending, active, disabled
@@ -286,6 +289,7 @@ Fine records for late returns, damages, or lost books. Multiple fines can be ass
 
 ### Unique Constraints
 - `user_profiles.user_id` - One profile per auth user
+- `user_profiles.email` - Unique email addresses
 - `categories.name` - Unique category names
 - `books.isbn` - Unique ISBNs (nullable, partial unique index)
 - `return_requests.borrow_request_id` - One return per borrow
@@ -301,6 +305,7 @@ Fine records for late returns, damages, or lost books. Multiple fines can be ass
 - `fine_types.amount > 0`
 - `fines.amount > 0`
 - `books.publication_year` between 1900 and current year
+- `user_profiles.email` must be valid email format (regex validation)
 - `user_profiles.name` length between 1 and 50
 - `categories.name` length between 1 and 50
 - `books.title` length between 1 and 100

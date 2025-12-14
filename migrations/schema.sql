@@ -53,6 +53,7 @@ BEGIN
     
     IF EXISTS (SELECT FROM information_schema.tables WHERE table_name = 'user_profiles') THEN
         ALTER TABLE user_profiles DROP CONSTRAINT IF EXISTS user_profiles_name_check CASCADE;
+        ALTER TABLE user_profiles DROP CONSTRAINT IF EXISTS user_profiles_email_check CASCADE;
     END IF;
     
     IF EXISTS (SELECT FROM information_schema.tables WHERE table_name = 'fine_types') THEN
@@ -122,6 +123,7 @@ CREATE TYPE fine_status AS ENUM ('unpaid', 'pending_payment', 'paid', 'rejected'
 CREATE TABLE user_profiles (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL UNIQUE REFERENCES auth.users(id) ON DELETE RESTRICT,
+    email VARCHAR(255) NOT NULL UNIQUE,
     name VARCHAR(50) NOT NULL,
     phone VARCHAR(20),
     address VARCHAR(255),
@@ -129,11 +131,13 @@ CREATE TABLE user_profiles (
     status user_status NOT NULL DEFAULT 'pending',
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
-    CONSTRAINT user_profiles_name_check CHECK (LENGTH(TRIM(name)) >= 1 AND LENGTH(TRIM(name)) <= 50)
+    CONSTRAINT user_profiles_name_check CHECK (LENGTH(TRIM(name)) >= 1 AND LENGTH(TRIM(name)) <= 50),
+    CONSTRAINT user_profiles_email_check CHECK (LENGTH(TRIM(email)) >= 1 AND email ~* '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$')
 );
 
 COMMENT ON TABLE user_profiles IS 'Extended user profile information linked to Supabase Auth users';
 COMMENT ON COLUMN user_profiles.user_id IS 'References auth.users.id - managed by Supabase Auth';
+COMMENT ON COLUMN user_profiles.email IS 'User email address - must be unique and match auth.users.email';
 COMMENT ON COLUMN user_profiles.role IS 'User role: reader, librarian, or admin';
 COMMENT ON COLUMN user_profiles.status IS 'Account status: pending (awaiting approval), active, or disabled';
 
@@ -335,6 +339,7 @@ DROP INDEX IF EXISTS fines_status_fine_date_idx;
 
 -- user_profiles indexes
 CREATE UNIQUE INDEX user_profiles_user_id_idx ON user_profiles(user_id);
+CREATE UNIQUE INDEX user_profiles_email_idx ON user_profiles(email);
 CREATE INDEX user_profiles_role_idx ON user_profiles(role);
 CREATE INDEX user_profiles_status_idx ON user_profiles(status);
 CREATE INDEX user_profiles_role_status_idx ON user_profiles(role, status);
